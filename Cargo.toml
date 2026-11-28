@@ -2,13 +2,6 @@
 name = "rustlings"
 description = "Small exercises to get you used to reading and writing Rust code!"
 version = "6.5.0"
-authors = [
-    "Mo Bitar <mo8it@proton.me>",           # https://github.com/mo8it
-    "Remo Senekowitsch <remo@buenzli.dev>", # https://github.com/senekor
-    # Alumni
-    "Liv <mokou@fastmail.com>",                              # https://github.com/shadows-withal
-    "Carol (Nichols || Goulding) <carol.nichols@gmail.com>", # https://github.com/carols10cents
-]
 repository = "https://github.com/rust-lang/rustlings"
 license = "MIT"
 edition = "2024" # On Update: Update the edition of `rustfmt` in `dev check` and `CARGO_TOML` in `dev new`.
