@@ -1,18 +1,19 @@
 name: Check
 
 on:
+  workflow_call:
   push:
     branches: [main]
     paths-ignore:
       - website
       - .github/workflows/website.yml
-      - '*.md'
+      - "*.md"
   pull_request:
     branches: [main]
     paths-ignore:
       - website
       - .github/workflows/website.yml
-      - '*.md'
+      - "*.md"
 
 env:
   CARGO_TERM_COLOR: always
@@ -41,7 +42,7 @@ jobs:
       - name: cargo test
         env:
           RUST_BACKTRACE: 1
-        run: cargo test --workspace
+        run: cargo test
   dev-check:
     runs-on: ubuntu-latest
     steps:
@@ -50,7 +51,7 @@ jobs:
       - name: rustlings dev check
         run: cargo dev check --require-solutions
   rumdl:
-      runs-on: ubuntu-latest
-      steps:
-        - uses: actions/checkout@v7
-        - uses: rvben/rumdl@v0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: rvben/rumdl@v0
