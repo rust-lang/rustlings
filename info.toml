@@ -1215,11 +1215,7 @@ Add `AsRef<str>` or `AsMut<u32>` as a trait bound to the functions."""
 name = "async1"
 dir = "24_async"
 test = false
-input_files = [
-  "scores_class_a.txt",
-  "scores_class_b.txt",
-  "scores_class_c.txt",
-]
+input_files = ["scores_class_a.txt", "scores_class_b.txt", "scores_class_c.txt"]
 hint = """
 Asynchronous runtimes like tokio can only spawn tasks that are defined as async
 functions, not regular ones. Add the "async" keyword before the "fn" keyword of
