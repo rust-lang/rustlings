@@ -62,10 +62,6 @@ panic = "abort"
 [profile.dev]
 panic = "abort"
 
-[package.metadata.release]
-pre-release-hook = ["./release-hook.sh"]
-pre-release-commit-message = "Release 🎉"
-
 [lints.rust]
 unsafe_code = "forbid"
 unstable_features = "forbid"
