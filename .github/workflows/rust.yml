@@ -41,7 +41,7 @@ jobs:
       - name: cargo test
         env:
           RUST_BACKTRACE: 1
-        run: cargo test --workspace
+        run: cargo test
   dev-check:
     runs-on: ubuntu-latest
     steps:

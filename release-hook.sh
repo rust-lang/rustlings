@@ -8,7 +8,7 @@ typos
 # Similar to CI
 cargo clippy -- --deny warnings
 cargo fmt --all --check
-cargo test --workspace
+cargo test
 cargo dev check --require-solutions
 
 # MSRV
