@@ -8,6 +8,8 @@ on:
       - website
       - .github/workflows/website.yml
 
+permissions: {}
+
 jobs:
   rumdl:
     runs-on: ubuntu-latest
