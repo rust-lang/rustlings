@@ -24,18 +24,16 @@ fn divide(a: i64, b: i64) -> Result<i64, DivisionError> {
     Ok(a / b)
 }
 
-fn result_with_list() -> Result<Vec<i64>, DivisionError> {
-    //                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    let numbers = [27, 297, 38502, 81];
+fn result_with_list(numbers: Vec<i64>) -> Result<Vec<i64>, DivisionError> {
+    //                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     let division_results = numbers.into_iter().map(|n| divide(n, 27));
     // Collects to the expected return type. Returns the first error in the
     // division results (if one exists).
     division_results.collect()
 }
 
-fn list_of_results() -> Vec<Result<i64, DivisionError>> {
-    //               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    let numbers = [27, 297, 38502, 81];
+fn list_of_results(numbers: Vec<i64>) -> Vec<Result<i64, DivisionError>> {
+    //                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     let division_results = numbers.into_iter().map(|n| divide(n, 27));
     // Collects to the expected return type.
     division_results.collect()
@@ -78,11 +76,33 @@ mod tests {
 
     #[test]
     fn test_result_with_list() {
-        assert_eq!(result_with_list().unwrap(), [1, 11, 1426, 3]);
+        assert_eq!(
+            result_with_list(vec![27, 297, 38502, 81]).unwrap(),
+            [1, 11, 1426, 3]
+        );
+    }
+
+    #[test]
+    fn test_result_with_list_should_error() {
+        assert_eq!(
+            result_with_list(vec![27, 297, 38501, 81]),
+            Err(DivisionError::NotDivisible)
+        );
     }
 
     #[test]
     fn test_list_of_results() {
-        assert_eq!(list_of_results(), [Ok(1), Ok(11), Ok(1426), Ok(3)]);
+        assert_eq!(
+            list_of_results(vec![27, 297, 38502, 81]),
+            [Ok(1), Ok(11), Ok(1426), Ok(3)]
+        );
+    }
+
+    #[test]
+    fn test_list_of_results_should_error() {
+        assert_eq!(
+            list_of_results(vec![27, 297, 38501, 81]),
+            [Ok(1), Ok(11), Err(DivisionError::NotDivisible), Ok(3)]
+        );
     }
 }
