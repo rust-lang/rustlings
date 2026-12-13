@@ -1,6 +1,9 @@
 use clap::{Parser, Subcommand};
 
-use crate::dev::DevCommand;
+use crate::{
+    dev::DevCommand,
+    docs::{DocsSource, Lang},
+};
 
 /// Rustlings is a collection of small exercises to get you used to writing and reading Rust code
 #[derive(Parser)]
@@ -26,6 +29,10 @@ pub struct Args {
     /// Only use this if Rustlings fails to detect exercise file changes
     #[arg(long)]
     pub manual_run: bool,
+    #[arg(long, value_enum, default_value_t = Lang::En)]
+    pub docs_lang: Lang,
+    #[arg(long, value_enum, default_value_t = DocsSource::Online)]
+    pub docs: DocsSource,
 }
 
 #[derive(Subcommand)]

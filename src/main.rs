@@ -12,6 +12,7 @@ use term::{clear_terminal, press_enter_prompt};
 use crate::{
     app_state::AppState,
     cli::{Args, Command},
+    docs::{DocsSettings, apply_doc_settings},
     editor::Editor,
     info_file::InfoFile,
 };
@@ -21,6 +22,7 @@ mod cargo_toml;
 mod cli;
 mod cmd;
 mod dev;
+mod docs;
 mod editor;
 mod embedded;
 mod exercise;
@@ -49,6 +51,8 @@ fn main() -> Result<ExitCode> {
 
         return Ok(ExitCode::SUCCESS);
     }
+
+    let doc_settings = DocsSettings::new(args.docs, args.docs_lang)?;
 
     if !Path::new("exercises").is_dir() {
         println!("{PRE_INIT_MSG}");
@@ -173,7 +177,11 @@ fn main() -> Result<ExitCode> {
             current_exercise.terminal_file_link(&mut stdout, app_state.emit_file_links())?;
 
             stdout.write_all(b"\n\nHint:\n")?;
-            stdout.write_all(current_exercise.hint.as_bytes().trim_ascii())?;
+            stdout.write_all(
+                apply_doc_settings(&current_exercise.hint, doc_settings)
+                    .as_bytes()
+                    .trim_ascii(),
+            )?;
             stdout.write_all(b"\n")?;
         }
         // Handled in an earlier match.

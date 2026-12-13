@@ -55,6 +55,7 @@ toml = { version = "1", default-features = false, features = [
 
 [dev-dependencies]
 tempfile = "3"
+ureq = "3.6.0"
 
 [profile.release]
 panic = "abort"
