@@ -11,16 +11,19 @@ struct Pane {
 }
 
 pub fn parse_pane_id(b: &[u8]) -> Option<(String, u32)> {
-    // Remove newline
-    let b = b.get("terminal_".len()..b.len().saturating_sub(1))?;
-    let id_str = str::from_utf8(b).ok()?;
-
-    let (first, rest) = b.split_first()?;
-    let mut id = u32::from(first - b'0');
-
-    for c in rest {
-        id = 10 * id + u32::from(c - b'0');
+    let id_bytes = b.strip_prefix(b"terminal_")?.strip_suffix(b"\n")?;
+    let id_str = str::from_utf8(id_bytes).ok()?;
+    if id_str.is_empty() {
+        return None;
     }
+
+    let id = id_bytes.iter().try_fold(0u32, |id, c| {
+        let digit = c.checked_sub(b'0')?;
+        if digit > 9 {
+            return None;
+        }
+        id.checked_mul(10)?.checked_add(u32::from(digit))
+    })?;
 
     Some((id_str.to_owned(), id))
 }
@@ -52,4 +55,24 @@ pub fn close_pane(pane_id: &str) -> Result<()> {
     )?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_pane_id_valid() {
+        assert_eq!(parse_pane_id(b"terminal_0\n"), Some(("0".to_owned(), 0)));
+        assert_eq!(parse_pane_id(b"terminal_42\n"), Some(("42".to_owned(), 42)));
+    }
+
+    #[test]
+    fn parse_pane_id_rejects_unexpected_input() {
+        assert_eq!(parse_pane_id(b"pane_42\n"), None);
+        assert_eq!(parse_pane_id(b"terminal_1x\n"), None);
+        assert_eq!(parse_pane_id(b"terminal_\n"), None);
+        assert_eq!(parse_pane_id(b"terminal_\x00\n"), None);
+        assert_eq!(parse_pane_id(b"terminal_99999999999999999999\n"), None);
+    }
 }
