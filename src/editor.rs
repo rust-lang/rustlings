@@ -47,7 +47,13 @@ pub enum Editor {
 impl Editor {
     pub fn new(cmd: Option<String>, vs_code_term: bool) -> Result<Option<Self>> {
         if vs_code_term {
-            for program in ["code", "codium"] {
+            let programs = if cfg!(windows) {
+                ["code.cmd", "codium.cmd"]
+            } else {
+                ["code", "codium"]
+            };
+
+            for program in programs {
                 if program_exists(program) {
                     return Ok(Some(Self::Cmd(Cow::Borrowed(program), Vec::new())));
                 }
