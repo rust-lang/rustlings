@@ -8,7 +8,7 @@ get started, here are some notes about how Rustlings operates:
 1. The central concept behind Rustlings is that you solve exercises. These
    exercises usually contain some compiler or logic errors which cause the
    exercise to fail compilation or testing. It's your job to find all errors
-   and fix them!
+   and fix them! Many exercises have more than one correct solution.
 2. Make sure to have your editor open in the `rustlings/` directory. Rustlings
    will show you the path of the current exercise under the progress bar. Open
    the exercise file in your editor, fix errors and save the file. Rustlings
