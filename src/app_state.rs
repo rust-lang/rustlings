@@ -294,6 +294,7 @@ impl AppState {
 
         exercise.done = done;
         if done {
+            EMBEDDED_FILES.write_solution_to_disk(exercise_ind, exercise.name)?;
             self.n_done += 1;
         } else {
             self.n_done -= 1;
