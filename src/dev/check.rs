@@ -278,6 +278,8 @@ enum SolutionCheck {
     Success { sol_path: String },
     MissingOptional,
     RunFailure { output: Vec<u8> },
+    ReadErr(io::Error),
+    ContainsTodo,
     Err(Error),
 }
 
@@ -306,6 +308,15 @@ fn check_solutions(
                     return SolutionCheck::MissingOptional;
                 }
 
+                match fs::read_to_string(&sol_path) {
+                    Ok(file) => {
+                        if file.contains("TODO") {
+                            return SolutionCheck::ContainsTodo;
+                        }
+                    }
+                    Err(e) => return SolutionCheck::ReadErr(e),
+                }
+
                 let mut output = Vec::with_capacity(OUTPUT_CAPACITY);
                 match exercise_info.run_solution(Some(&mut output), cmd_runner) {
                     Ok(true) => SolutionCheck::Success { sol_path },
@@ -330,11 +341,9 @@ fn check_solutions(
     let mut progress_counter = ProgressCounter::new(&mut stdout, handles.len())?;
 
     for (exercise_info, handle) in info_file.exercises.iter().zip(handles) {
+        let name = exercise_info.name;
         let Ok(check_result) = handle.join() else {
-            bail!(
-                "Panic while trying to run the solution of the exercise {}",
-                exercise_info.name,
-            );
+            bail!("Panic while trying to run the solution of the exercise {name}");
         };
 
         match check_result {
@@ -346,10 +355,13 @@ fn check_solutions(
             SolutionCheck::RunFailure { output } => {
                 drop(progress_counter);
                 stdout.write_all(&output)?;
-                bail!(
-                    "Running the solution of the exercise {} failed with the error above",
-                    exercise_info.name,
-                );
+                bail!("Running the solution of the exercise {name} failed with the error above");
+            }
+            SolutionCheck::ReadErr(e) => {
+                bail!("Failed to read the solution of the exercise {name}: {e}");
+            }
+            SolutionCheck::ContainsTodo => {
+                bail!("The solution of the exercise {name} contains a `TODO`");
             }
             SolutionCheck::Err(e) => return Err(e),
         }
