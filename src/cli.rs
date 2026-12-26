@@ -8,7 +8,7 @@ use crate::dev::DevCommand;
 pub struct Args {
     #[command(subcommand)]
     pub command: Option<Command>,
-    /// Disable automatic opening of the current file in VS Code or Zellij.
+    /// Disable automatic opening and closing of exercise files in VS Code or Zellij.
     /// Ignores `--edit-cmd`
     #[arg(long)]
     pub no_editor: bool,

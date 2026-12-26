@@ -1,0 +1,22 @@
+{
+  "name": "rustlings",
+  "displayName": "Rustlings",
+  "description": "Rustlings VS Code utilities",
+  "publisher": "rust-lang",
+  "version": "1.0.0",
+  "engines": { "vscode": "^1.89.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "configuration": {
+      "title": "Rustlings",
+      "properties": {
+        "rustlings.closeExercises": {
+          "type": "boolean",
+          "default": true,
+          "description": "Close the tab of the current exercise when Rustlings moves on to another one, resets it or quits."
+        }
+      }
+    }
+  }
+}
