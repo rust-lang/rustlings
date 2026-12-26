@@ -10,6 +10,25 @@ use shlex::Shlex;
 
 mod zellij;
 
+#[derive(Copy, Clone)]
+pub enum TermProgram {
+    VSCode,
+    Zed,
+}
+
+impl TermProgram {
+    pub fn from_env() -> Option<Self> {
+        let value = env::var_os("TERM_PROGRAM")?;
+        if value == "vscode" {
+            Some(Self::VSCode)
+        } else if value == "zed" {
+            Some(Self::Zed)
+        } else {
+            None
+        }
+    }
+}
+
 fn run_cmd(cmd: &mut Command) -> Result<Vec<u8>> {
     let output = cmd
         .stdin(Stdio::null())
@@ -45,21 +64,7 @@ pub enum Editor {
 }
 
 impl Editor {
-    pub fn new(cmd: Option<String>, vs_code_term: bool) -> Result<Option<Self>> {
-        if vs_code_term {
-            let programs = if cfg!(windows) {
-                ["code.cmd", "codium.cmd"]
-            } else {
-                ["code", "codium"]
-            };
-
-            for program in programs {
-                if program_exists(program) {
-                    return Ok(Some(Self::Cmd(Cow::Borrowed(program), Vec::new())));
-                }
-            }
-        }
-
+    pub fn new(cmd: Option<String>, term_program: Option<TermProgram>) -> Result<Option<Self>> {
         if let Some(cmd) = cmd {
             let shlex = &mut Shlex::new(&cmd);
             let program = shlex.next().context("Program missing in `--edit-cmd`")?;
@@ -68,6 +73,32 @@ impl Editor {
                 bail!("Failed to parse the command in `--edit-cmd`");
             }
             return Ok(Some(Self::Cmd(Cow::Owned(program), args)));
+        }
+
+        if let Some(term_program) = term_program {
+            match term_program {
+                TermProgram::VSCode => {
+                    let programs = cfg_select! {
+                        windows => ["code.cmd", "codium.cmd"],
+                        _ => ["code", "codium"],
+                    };
+
+                    for program in programs {
+                        if program_exists(program) {
+                            return Ok(Some(Self::Cmd(Cow::Borrowed(program), Vec::new())));
+                        }
+                    }
+                }
+                TermProgram::Zed => {
+                    let program = cfg_select! {
+                        windows => "zed.exe",
+                        _ => "zed",
+                    };
+                    if program_exists(program) {
+                        return Ok(Some(Self::Cmd(Cow::Borrowed(program), Vec::new())));
+                    }
+                }
+            }
         }
 
         if env::var_os("ZELLIJ").is_some() && program_exists("zellij") {
