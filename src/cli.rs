@@ -26,6 +26,9 @@ pub struct Args {
     /// Only use this if Rustlings fails to detect exercise file changes
     #[arg(long)]
     pub manual_run: bool,
+    /// Do not automatically move to the next pending exercise when the current one passes in watch mode
+    #[arg(long)]
+    pub no_auto_next: bool,
 }
 
 #[derive(Subcommand)]

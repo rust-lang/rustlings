@@ -155,12 +155,45 @@ impl<'a> WatchState<'a> {
         &mut self,
         exercise_ind: usize,
         stdout: &mut StdoutLock,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         if self.app_state.current_exercise_ind() != exercise_ind {
-            return Ok(());
+            return Ok(false);
         }
 
-        self.run_current_exercise(stdout)
+        self.run_current_exercise(stdout)?;
+        Ok(true)
+    }
+
+    pub fn current_exercise_name(&self) -> &'static str {
+        self.app_state.current_exercise().name
+    }
+
+    pub fn show_moved_to_current_exercise(
+        &mut self,
+        prev_exercise_name: &'static str,
+        stdout: &mut StdoutLock,
+    ) -> Result<()> {
+        let _input_pause_guard = InputPauseGuard::scoped_pause();
+
+        let editor_handle = self.app_state.open_editor()?;
+
+        self.show_hint = false;
+        self.done_status = DoneStatus::Pending;
+        self.output.clear();
+        let next_action = if self.manual_run {
+            "Press `r` to check the current exercise."
+        } else {
+            "Save the current exercise to check it."
+        };
+        writeln!(
+            self.output,
+            "Exercise `{prev_exercise_name}` done ✓\n{next_action}\n",
+        )?;
+
+        self.app_state.join_editor_handle(editor_handle)?;
+        self.render(stdout)?;
+
+        Ok(())
     }
 
     pub fn done(&self) -> bool {

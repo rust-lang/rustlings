@@ -56,9 +56,40 @@ enum WatchExit {
     List,
 }
 
+fn advance_to_next_exercise(
+    watch_state: &mut WatchState,
+    stdout: &mut io::StdoutLock,
+    run_next: bool,
+) -> Result<bool> {
+    let prev_exercise_name = watch_state.current_exercise_name();
+    match watch_state.next_exercise(stdout)? {
+        ExercisesProgress::AllDone => Ok(true),
+        ExercisesProgress::NewPending => {
+            if !run_next {
+                watch_state.show_moved_to_current_exercise(prev_exercise_name, stdout)?;
+                return Ok(false);
+            }
+
+            watch_state.run_current_exercise(stdout)?;
+            if watch_state.done() {
+                // An exercise is done although it was not marked as such.
+                // Trigger check all to fix the state file.
+                match watch_state.check_all_exercises(stdout)? {
+                    ExercisesProgress::AllDone => return Ok(true),
+                    ExercisesProgress::NewPending => watch_state.run_current_exercise(stdout)?,
+                    ExercisesProgress::CurrentPending => watch_state.render(stdout)?,
+                }
+            }
+            Ok(false)
+        }
+        ExercisesProgress::CurrentPending => Ok(false),
+    }
+}
+
 fn run_watch(
     app_state: &mut AppState,
     notify_exercise_names: Option<&'static [&'static [u8]]>,
+    auto_next: bool,
 ) -> Result<WatchExit> {
     let (watch_event_sender, watch_event_receiver) = channel();
 
@@ -94,25 +125,20 @@ fn run_watch(
 
     while let Ok(event) = watch_event_receiver.recv() {
         match event {
-            WatchEvent::Input(InputEvent::Next) => match watch_state.next_exercise(&mut stdout)? {
-                ExercisesProgress::AllDone => break,
-                ExercisesProgress::NewPending => {
-                    watch_state.run_current_exercise(&mut stdout)?;
-                    if watch_state.done() {
-                        // An exercise is done although it was not marked as such.
-                        // Trigger check all to fix the state file.
-                        match watch_state.check_all_exercises(&mut stdout)? {
-                            ExercisesProgress::AllDone => break,
-                            ExercisesProgress::NewPending => {
-                                watch_state.run_current_exercise(&mut stdout)?;
-                            }
-                            ExercisesProgress::CurrentPending => watch_state.render(&mut stdout)?,
-                        }
-                    }
+            WatchEvent::Input(InputEvent::Next) => {
+                if advance_to_next_exercise(&mut watch_state, &mut stdout, true)? {
+                    break;
                 }
-                ExercisesProgress::CurrentPending => (),
-            },
-            WatchEvent::Input(InputEvent::Run) => watch_state.run_current_exercise(&mut stdout)?,
+            }
+            WatchEvent::Input(InputEvent::Run) => {
+                watch_state.run_current_exercise(&mut stdout)?;
+                if auto_next
+                    && watch_state.done()
+                    && advance_to_next_exercise(&mut watch_state, &mut stdout, false)?
+                {
+                    break;
+                }
+            }
             WatchEvent::Input(InputEvent::Hint) => watch_state.show_hint(&mut stdout)?,
             WatchEvent::Input(InputEvent::List) => return Ok(WatchExit::List),
             WatchEvent::Input(InputEvent::Reset) => watch_state.reset_exercise(&mut stdout)?,
@@ -121,7 +147,14 @@ fn run_watch(
                 break;
             }
             WatchEvent::FileChange { exercise_ind } => {
-                watch_state.handle_file_change(exercise_ind, &mut stdout)?;
+                let ran = watch_state.handle_file_change(exercise_ind, &mut stdout)?;
+                if ran
+                    && auto_next
+                    && watch_state.done()
+                    && advance_to_next_exercise(&mut watch_state, &mut stdout, false)?
+                {
+                    break;
+                }
             }
             WatchEvent::TerminalResize { width } => {
                 watch_state.update_term_width(width, &mut stdout)?;
@@ -139,9 +172,10 @@ fn run_watch(
 fn watch_list_loop(
     app_state: &mut AppState,
     notify_exercise_names: Option<&'static [&'static [u8]]>,
+    auto_next: bool,
 ) -> Result<()> {
     loop {
-        match run_watch(app_state, notify_exercise_names)? {
+        match run_watch(app_state, notify_exercise_names, auto_next)? {
             WatchExit::Shutdown => break Ok(()),
             // It is much easier to exit the watch mode, launch the list mode and then restart
             // the watch mode instead of trying to pause the watch threads and correct the
@@ -155,6 +189,7 @@ fn watch_list_loop(
 pub fn watch(
     app_state: &mut AppState,
     notify_exercise_names: Option<&'static [&'static [u8]]>,
+    auto_next: bool,
 ) -> Result<()> {
     // TODO: Use cfg_select! after MSRV 1.95
     #[cfg(not(windows))]
@@ -167,7 +202,7 @@ pub fn watch(
             rustix::termios::LocalModes::ICANON | rustix::termios::LocalModes::ECHO;
         rustix::termios::tcsetattr(stdin_fd, rustix::termios::OptionalActions::Now, &termios)?;
 
-        let res = watch_list_loop(app_state, notify_exercise_names);
+        let res = watch_list_loop(app_state, notify_exercise_names, auto_next);
 
         termios.local_modes = original_local_modes;
         rustix::termios::tcsetattr(stdin_fd, rustix::termios::OptionalActions::Now, &termios)?;
@@ -176,7 +211,7 @@ pub fn watch(
     }
 
     #[cfg(windows)]
-    watch_list_loop(app_state, notify_exercise_names)
+    watch_list_loop(app_state, notify_exercise_names, auto_next)
 }
 
 const QUIT_MSG: &[u8] = b"q\n
