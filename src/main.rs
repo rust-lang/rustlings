@@ -2,7 +2,6 @@ use anyhow::{Context, Result, bail};
 use app_state::StateFileStatus;
 use clap::Parser;
 use std::{
-    env,
     io::{self, IsTerminal, Write},
     path::Path,
     process::ExitCode,
@@ -12,7 +11,7 @@ use term::{clear_terminal, press_enter_prompt};
 use crate::{
     app_state::AppState,
     cli::{Args, Command},
-    editor::Editor,
+    editor::{Editor, TermProgram},
     info_file::InfoFile,
 };
 
@@ -61,18 +60,18 @@ fn main() -> Result<ExitCode> {
         bail!(FORMAT_VERSION_HIGHER_ERR);
     }
 
-    let vs_code_term = env::var_os("TERM_PROGRAM").is_some_and(|v| v == "vscode");
+    let term_program = TermProgram::from_env();
     let editor = if args.no_editor {
         None
     } else {
-        Editor::new(args.edit_cmd, vs_code_term)?
+        Editor::new(args.edit_cmd, term_program)?
     };
 
     let (mut app_state, state_file_status) = AppState::new(
         info_file.exercises,
         info_file.final_message,
         editor,
-        vs_code_term,
+        term_program,
     )?;
 
     // Show the welcome message if the state file doesn't exist yet.

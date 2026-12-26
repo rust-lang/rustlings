@@ -16,7 +16,7 @@ use std::{
 use crate::{
     clear_terminal,
     cmd::CmdRunner,
-    editor::{Editor, EditorJoinHandle},
+    editor::{Editor, EditorJoinHandle, TermProgram},
     embedded::EMBEDDED_FILES,
     exercise::{Exercise, RunnableExercise},
     info_file::ExerciseInfo,
@@ -67,7 +67,7 @@ impl AppState {
         exercise_infos: Vec<ExerciseInfo<'static>>,
         final_message: String,
         editor: Option<Editor>,
-        vs_code_term: bool,
+        term_program: Option<TermProgram>,
     ) -> Result<(Self, StateFileStatus)> {
         let cmd_runner = CmdRunner::build()?;
         let mut state_file = OpenOptions::new()
@@ -184,7 +184,7 @@ impl AppState {
             official_exercises,
             cmd_runner,
             // VS Code has its own file link handling
-            emit_file_links: !vs_code_term,
+            emit_file_links: !matches!(term_program, Some(TermProgram::VSCode)),
             editor,
         };
 
