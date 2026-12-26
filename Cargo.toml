@@ -12,6 +12,7 @@ include = [
     "/build.rs",
     "/exercises/",
     "/solutions/",
+    "/vscode-extension/",
     # A symlink to be able to include `dev/Cargo.toml` although `dev` is excluded.
     "/dev-Cargo.toml",
     "/info.toml",

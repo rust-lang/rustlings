@@ -8,6 +8,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use shlex::Shlex;
 
+mod vs_code;
 mod zellij;
 
 #[derive(Copy, Clone)]
@@ -60,6 +61,7 @@ fn program_exists(program: &str) -> bool {
 
 pub enum Editor {
     Cmd(Cow<'static, str>, Vec<String>),
+    VSCode(&'static str, Option<&'static str>),
     Zellij(Option<(String, u32, usize)>),
 }
 
@@ -85,7 +87,7 @@ impl Editor {
 
                     for program in programs {
                         if program_exists(program) {
-                            return Ok(Some(Self::Cmd(Cow::Borrowed(program), Vec::new())));
+                            return Ok(Some(Self::VSCode(program, None)));
                         }
                     }
                 }
@@ -118,6 +120,17 @@ impl Editor {
                 match &mut self {
                     Editor::Cmd(program, args) => {
                         run_cmd(Command::new(&**program).args(args).arg(exercise_path))?;
+                    }
+                    Editor::VSCode(program, open_exercise_path) => {
+                        if let Some(path) = open_exercise_path
+                            && *path != exercise_path
+                        {
+                            vs_code::close_tab(path)?;
+                        }
+
+                        run_cmd(Command::new(program).arg(exercise_path))?;
+
+                        *open_exercise_path = Some(exercise_path);
                     }
                     Editor::Zellij(open_pane) => {
                         if let Some((pane_id_str, pane_id, open_exercise_ind)) = open_pane {
@@ -154,6 +167,11 @@ impl Editor {
     pub fn close(&mut self) -> Result<()> {
         match self {
             Editor::Cmd(_, _) => (),
+            Editor::VSCode(_, open_exercise_path) => {
+                if let Some(path) = open_exercise_path.take() {
+                    vs_code::close_tab(path)?;
+                }
+            }
             Editor::Zellij(open_pane) => {
                 if let Some((pane_id_str, _, _)) = open_pane.take() {
                     zellij::close_pane(&pane_id_str)?;

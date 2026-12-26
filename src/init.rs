@@ -164,6 +164,19 @@ pub fn init() -> Result<()> {
     fs::write(".vscode/extensions.json", VS_CODE_EXTENSIONS_JSON)
         .context("Failed to create the file `rustlings/.vscode/extensions.json`")?;
 
+    fs::create_dir_all(".vscode/extensions/rustlings")
+        .context("Failed to create the directory `rustlings/.vscode/extensions/rustlings`")?;
+    fs::write(
+        ".vscode/extensions/rustlings/package.json",
+        include_bytes!("../vscode-extension/package.json"),
+    )
+    .context("Failed to create the file `rustlings/.vscode/extensions/rustlings/package.json`")?;
+    fs::write(
+        ".vscode/extensions/rustlings/extension.js",
+        include_bytes!("../vscode-extension/extension.js"),
+    )
+    .context("Failed to create the file `rustlings/.vscode/extensions/rustlings/extension.js`")?;
+
     if init_git && let Ok(dir) = current_dir() {
         let mut dir = dir.as_path();
 
