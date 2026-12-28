@@ -9,7 +9,8 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
-const TIMEOUT_SECS: u64 = 30;
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
+pub const LONG_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// Run a command with a description for a possible error and append the merged stdout and stderr.
 /// The boolean in the returned `Result` is true if the command's exit status is success.
@@ -18,6 +19,7 @@ fn run_cmd(
     description: &str,
     cwd: Option<&str>,
     output: Option<&mut Vec<u8>>,
+    timeout: Duration,
 ) -> Result<bool> {
     let spawn = |mut cmd: Command| {
         // The closure drops `cmd` which prevents a pipe deadlock.
@@ -27,7 +29,7 @@ fn run_cmd(
     };
     let wait = |handle: &mut Child| {
         handle
-            .wait_timeout(Duration::from_secs(TIMEOUT_SECS))
+            .wait_timeout(timeout)
             .with_context(|| format!("Failed to wait on `{description}` to exit"))
     };
     if let Some(cwd) = cwd {
@@ -77,7 +79,7 @@ fn run_cmd(
     handle
         .kill()
         .with_context(|| format!("Failed to kill `{description}` after timeout"))?;
-    bail!("`{description}` timed out after {TIMEOUT_SECS} seconds");
+    bail!("`{description}` timed out after {timeout:?}");
 }
 
 // Parses parts of the output of `cargo metadata`.
@@ -88,10 +90,11 @@ struct CargoMetadata {
 
 pub struct CmdRunner {
     target_dir: PathBuf,
+    timeout: Duration,
 }
 
 impl CmdRunner {
-    pub fn build() -> Result<Self> {
+    pub fn build(timeout: Duration) -> Result<Self> {
         // Get the target directory from Cargo.
         let metadata_output = Command::new("cargo")
             .arg("metadata")
@@ -114,6 +117,7 @@ impl CmdRunner {
 
         Ok(Self {
             target_dir: metadata.target_directory,
+            timeout,
         })
     }
 
@@ -137,7 +141,11 @@ impl CmdRunner {
             cmd.arg("--color").arg("always");
         }
 
-        CargoSubcommand { cmd, output }
+        CargoSubcommand {
+            cmd,
+            output,
+            timeout: self.timeout,
+        }
     }
 
     /// The boolean in the returned `Result` is true if the command's exit status is success.
@@ -154,13 +162,20 @@ impl CmdRunner {
         bin_path.push("debug");
         bin_path.push(bin_name);
 
-        run_cmd(Command::new(&bin_path), bin_name, Some(cwd), output)
+        run_cmd(
+            Command::new(&bin_path),
+            bin_name,
+            Some(cwd),
+            output,
+            self.timeout,
+        )
     }
 }
 
 pub struct CargoSubcommand<'out> {
     cmd: Command,
     output: Option<&'out mut Vec<u8>>,
+    timeout: Duration,
 }
 
 impl CargoSubcommand<'_> {
@@ -174,7 +189,7 @@ impl CargoSubcommand<'_> {
 
     /// The boolean in the returned `Result` is true if the command's exit status is success.
     pub fn run(self, description: &str) -> Result<bool> {
-        run_cmd(self.cmd, description, None, self.output)
+        run_cmd(self.cmd, description, None, self.output, self.timeout)
     }
 }
 
@@ -192,7 +207,7 @@ mod tests {
         cmd.arg("Hello");
 
         let mut output = Vec::with_capacity(8);
-        run_cmd(cmd, "echo …", None, Some(&mut output)).unwrap();
+        run_cmd(cmd, "echo …", None, Some(&mut output), DEFAULT_TIMEOUT).unwrap();
 
         assert_eq!(output, b"Hello\n\n");
     }
