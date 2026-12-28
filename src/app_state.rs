@@ -15,7 +15,7 @@ use std::{
 
 use crate::{
     clear_terminal,
-    cmd::CmdRunner,
+    cmd::{CmdRunner, DEFAULT_TIMEOUT},
     editor::{Editor, EditorJoinHandle, TermProgram},
     embedded::EMBEDDED_FILES,
     exercise::{Exercise, RunnableExercise},
@@ -69,7 +69,7 @@ impl AppState {
         editor: Option<Editor>,
         term_program: Option<TermProgram>,
     ) -> Result<(Self, StateFileStatus)> {
-        let cmd_runner = CmdRunner::build()?;
+        let cmd_runner = CmdRunner::build(DEFAULT_TIMEOUT)?;
         let mut state_file = OpenOptions::new()
             .create(true)
             .read(true)
@@ -626,7 +626,7 @@ mod tests {
             state_file: tempfile::tempfile().unwrap(),
             file_buf: Vec::new(),
             official_exercises: true,
-            cmd_runner: CmdRunner::build().unwrap(),
+            cmd_runner: CmdRunner::build(DEFAULT_TIMEOUT).unwrap(),
             emit_file_links: true,
             editor: None,
         };

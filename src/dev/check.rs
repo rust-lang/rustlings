@@ -12,7 +12,7 @@ use std::{
 use crate::{
     CURRENT_FORMAT_VERSION,
     cargo_toml::{BINS_BUFFER_CAPACITY, append_bins, bins_start_end_ind},
-    cmd::CmdRunner,
+    cmd::{CmdRunner, LONG_TIMEOUT},
     exercise::{OUTPUT_CAPACITY, RunnableExercise},
     info_file::{ExerciseInfo, InfoFile},
     term::ProgressCounter,
@@ -403,7 +403,7 @@ pub fn check(require_solutions: bool) -> Result<()> {
     }
 
     // LEAKING: Used until the end of the program.
-    let cmd_runner = Box::leak(Box::new(CmdRunner::build()?));
+    let cmd_runner = Box::leak(Box::new(CmdRunner::build(LONG_TIMEOUT)?));
     let info_file = Box::leak(Box::new(info_file));
 
     check_exercises(info_file, cmd_runner)?;
