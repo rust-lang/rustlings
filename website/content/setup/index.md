@@ -67,7 +67,7 @@ We mainly recommend two editors for working on Rustlings:
 - [VS Code](https://code.visualstudio.com/) with the [rust-analyzer extension](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
 - [Zed](https://zed.dev) (no extension required)
 
-However, any editor that supports [rust-analyzer](https://rust-analyzer.github.io/) should be enough.
+However, any editor that supports [rust-analyzer](https://rust-analyzer.github.io/) should work fine.
 
 We recommend turning off AI completions/predictions in your editor while working on Rustlings, as it may give away the solutions to the exercises.
 
