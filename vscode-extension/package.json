@@ -1,7 +1,7 @@
 {
   "name": "rustlings",
   "displayName": "Rustlings",
-  "description": "Rustlings VS Code utilities",
+  "description": "Closes the tab of an exercise after moving to another one. That's all it does for now.",
   "publisher": "rust-lang",
   "version": "1.0.0",
   "engines": { "vscode": "^1.89.0" },
