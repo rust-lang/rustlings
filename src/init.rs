@@ -129,7 +129,7 @@ pub fn init() -> Result<()> {
         press_enter_prompt(&mut stdout)?;
     }
 
-    let info_file = InfoFile::parse()?;
+    let info_file = InfoFile::parse_official()?;
     let mut di = DirInitializer::build(rustlings_dir)?;
     EMBEDDED_FILES.init_exercises_dir(&info_file.exercises, &mut di)?;
 

@@ -10,7 +10,7 @@ use std::{
 
 use crate::{
     app_state::{AppState, ExercisesProgress},
-    exercise::{OUTPUT_CAPACITY, RunnableExercise, solution_link_line},
+    exercise::{OUTPUT_CAPACITY, solution_link_line},
 };
 
 pub fn run(app_state: &mut AppState) -> Result<ExitCode> {
