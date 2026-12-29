@@ -1,4 +1,4 @@
-use anyhow::{Context, Result};
+use anyhow::Result;
 use crossterm::{
     QueueableCommand,
     style::{Attribute, Color, ResetColor, SetAttribute, SetForegroundColor},
@@ -7,6 +7,7 @@ use std::io::{self, StdoutLock, Write};
 
 use crate::{
     cmd::CmdRunner,
+    dir_initializer::DirInitializer,
     embedded::InputFile,
     term::{self, CountedWrite, file_path, terminal_file_link, write_ansi},
 };
@@ -71,6 +72,7 @@ pub struct Exercise {
     pub name: &'static str,
     pub dir: Option<&'static str>,
     pub embedded_input_files: &'static [InputFile],
+    pub file_name: &'static str,
     /// Path of the exercise file starting with the `exercises/` directory.
     pub path: &'static str,
     pub canonical_path: Option<String>,
@@ -115,17 +117,17 @@ pub trait RunnableExercise {
             output.clear();
         }
 
-        // Input files are already written to disk during `rustlings init`.
-        // We repeat it here to ensure an exercise doesn't fail because the
-        // input files were deleted or modified in the meantime. Note that
-        // `self.embedded_input_files()` is empty for community exercises.
-        for input_file in self.embedded_input_files() {
-            let name = input_file.name;
-            let path = match self.dir() {
-                Some(dir) => format!("exercises/{dir}/{name}"),
-                None => format!("exercises/{name}"),
-            };
-            std::fs::write(path, input_file.content).context("failed to write input file")?;
+        let mut di = DirInitializer::build("exercises")?;
+        if let Some(dir) = self.dir() {
+            di.dir(dir, |di| {
+                // Input files are already written to disk during `rustlings init`.
+                // We repeat it here to ensure an exercise doesn't fail because the
+                // input files were deleted or modified in the meantime.
+                for InputFile { name, content } in self.embedded_input_files() {
+                    di.file(name, content)?;
+                }
+                Ok(())
+            })?;
         }
 
         let build_success = cmd_runner

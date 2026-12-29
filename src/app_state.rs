@@ -118,6 +118,7 @@ impl AppState {
                     dir: exercise_info.dir,
                     embedded_input_files,
                     // LEAKING: For `Editor::open`. The app state is used until the end of the program.
+                    file_name: exercise_info.file_name().leak(),
                     path: exercise_info.path().leak(),
                     canonical_path,
                     test: exercise_info.test,
@@ -294,7 +295,7 @@ impl AppState {
 
         exercise.done = done;
         if done {
-            EMBEDDED_FILES.write_solution_to_disk(exercise_ind, exercise.name)?;
+            EMBEDDED_FILES.write_solution_to_disk(exercise_ind, exercise.file_name)?;
             self.n_done += 1;
         } else {
             self.n_done -= 1;
@@ -314,11 +315,9 @@ impl AppState {
 
     // Official exercises: Dump the original file from the binary.
     // Community exercises: Reset the exercise file with `git stash`.
-    fn reset(&self, exercise_ind: usize, path: &str) -> Result<()> {
+    fn reset(&self, exercise_ind: usize, path: &str, file_name: &str) -> Result<()> {
         if self.official_exercises {
-            return EMBEDDED_FILES
-                .write_exercise_to_disk(exercise_ind, path)
-                .with_context(|| format!("Failed to reset the exercise {path}"));
+            return EMBEDDED_FILES.write_exercise_to_disk(exercise_ind, file_name);
         }
 
         let output = Command::new("git")
@@ -344,7 +343,7 @@ impl AppState {
     pub fn reset_current_exercise(&mut self) -> Result<()> {
         self.set_pending(self.current_exercise_ind)?;
         let exercise = self.current_exercise();
-        self.reset(self.current_exercise_ind, exercise.path)
+        self.reset(self.current_exercise_ind, exercise.path, exercise.file_name)
     }
 
     // Reset the exercise by index and return its name.
@@ -355,7 +354,7 @@ impl AppState {
 
         self.set_pending(exercise_ind)?;
         let exercise = &self.exercises[exercise_ind];
-        self.reset(exercise_ind, exercise.path)?;
+        self.reset(exercise_ind, exercise.path, exercise.file_name)?;
 
         Ok(exercise.name)
     }
@@ -391,8 +390,8 @@ impl AppState {
 
         if self.official_exercises {
             EMBEDDED_FILES
-                .write_solution_to_disk(self.current_exercise_ind, current_exercise.name)
-                .map(Some)
+                .write_solution_to_disk(self.current_exercise_ind, current_exercise.file_name)?;
+            Ok(Some(current_exercise.sol_path()))
         } else {
             let sol_path = current_exercise.sol_path();
 
@@ -607,6 +606,7 @@ mod tests {
             name: "0",
             dir: None,
             embedded_input_files: &[],
+            file_name: "0.rs",
             path: "exercises/0.rs",
             canonical_path: None,
             test: false,

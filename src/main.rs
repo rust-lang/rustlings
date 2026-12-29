@@ -20,6 +20,7 @@ mod cargo_toml;
 mod cli;
 mod cmd;
 mod dev;
+mod dir_initializer;
 mod editor;
 mod embedded;
 mod exercise;

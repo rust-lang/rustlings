@@ -1,77 +1,36 @@
 use anyhow::{Context, Result, bail};
-use std::{
-    env::set_current_dir,
-    fs::{self, create_dir},
-    path::Path,
-    process::Command,
-};
+use std::{path::PathBuf, process::Command};
 
-use crate::{CURRENT_FORMAT_VERSION, init::RUST_ANALYZER_TOML};
+use crate::{CURRENT_FORMAT_VERSION, dir_initializer::DirInitializer, init};
 
-// Create a directory relative to the current directory and print its path.
-fn create_rel_dir(dir_name: &str, current_dir: &str) -> Result<()> {
-    create_dir(dir_name)
-        .with_context(|| format!("Failed to create the directory {current_dir}/{dir_name}"))?;
-    println!("Created the directory {current_dir}/{dir_name}");
-    Ok(())
-}
+pub fn new(dir: PathBuf, no_git: bool) -> Result<()> {
+    let mut di = DirInitializer::build(dir)?;
 
-// Write a file relative to the current directory and print its path.
-fn write_rel_file<C>(file_name: &str, current_dir: &str, content: C) -> Result<()>
-where
-    C: AsRef<[u8]>,
-{
-    fs::write(file_name, content)
-        .with_context(|| format!("Failed to create the file {current_dir}/{file_name}"))?;
-    // Space to align with `create_rel_dir`.
-    println!("Created the file      {current_dir}/{file_name}");
-    Ok(())
-}
+    di.dir("exercises", |_| Ok(()))?;
+    di.dir("solutions", |_| Ok(()))?;
 
-pub fn new(path: &Path, no_git: bool) -> Result<()> {
-    let dir_path_str = path.to_string_lossy();
+    di.file(
+        "info.toml",
+        format!(
+            "{INFO_FILE_BEFORE_FORMAT_VERSION}{CURRENT_FORMAT_VERSION}{INFO_FILE_AFTER_FORMAT_VERSION}"
+        ),
+    )?;
 
-    create_dir(path).with_context(|| format!("Failed to create the directory {dir_path_str}"))?;
-    println!("Created the directory {dir_path_str}");
-
-    set_current_dir(path)
-        .with_context(|| format!("Failed to set {dir_path_str} as the current directory"))?;
+    di.file("Cargo.toml", CARGO_TOML)?;
+    di.file(".gitignore", GITIGNORE)?;
+    di.file("README.md", README)?;
+    init::shared_init(&mut di)?;
 
     if !no_git
         && !Command::new("git")
             .arg("init")
+            .current_dir(&di)
             .status()
             .context("Failed to run `git init`")?
             .success()
     {
         bail!("`git init` didn't run successfully. See the possible error message above");
     }
-
-    write_rel_file(".gitignore", &dir_path_str, GITIGNORE)?;
-
-    create_rel_dir("exercises", &dir_path_str)?;
-    create_rel_dir("solutions", &dir_path_str)?;
-
-    write_rel_file(
-        "info.toml",
-        &dir_path_str,
-        format!(
-            "{INFO_FILE_BEFORE_FORMAT_VERSION}{CURRENT_FORMAT_VERSION}{INFO_FILE_AFTER_FORMAT_VERSION}"
-        ),
-    )?;
-
-    write_rel_file("Cargo.toml", &dir_path_str, CARGO_TOML)?;
-
-    write_rel_file("README.md", &dir_path_str, README)?;
-
-    write_rel_file("rust-analyzer.toml", &dir_path_str, RUST_ANALYZER_TOML)?;
-
-    create_rel_dir(".vscode", &dir_path_str)?;
-    write_rel_file(
-        ".vscode/extensions.json",
-        &dir_path_str,
-        crate::init::VS_CODE_EXTENSIONS_JSON,
-    )?;
 
     println!("\nInitialization done ✓");
 

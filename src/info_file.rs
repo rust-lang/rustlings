@@ -57,6 +57,13 @@ impl ExerciseInfo<'_> {
 
         path
     }
+
+    pub fn file_name(&self) -> String {
+        let mut file_name = String::with_capacity(self.name.len() + 3);
+        file_name.push_str(self.name);
+        file_name.push_str(".rs");
+        file_name
+    }
 }
 
 impl RunnableExercise for ExerciseInfo<'_> {
