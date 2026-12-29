@@ -69,6 +69,8 @@ We mainly recommend two editors for working on Rustlings:
 
 However, any editor that supports [rust-analyzer](https://rust-analyzer.github.io/) should be enough.
 
+We recommend turning off AI completions/predictions in your editor while working on Rustlings, as it may give away the solutions to the exercises.
+
 ### Terminal
 
 While working with Rustlings, please use a modern terminal for the best user experience.
