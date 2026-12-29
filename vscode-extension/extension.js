@@ -11,8 +11,8 @@ function activate({ extensionUri, subscriptions }) {
     const tabs = window.tabGroups.all
       .flatMap((group) => group.tabs)
       .filter(
-        ({ input, isDirty, isPinned }) =>
-          input instanceof TabInputText && input.uri.toString() === uri && !isDirty && !isPinned,
+        ({ input, isDirty }) =>
+          input instanceof TabInputText && input.uri.toString() === uri && !isDirty,
       );
     await window.tabGroups.close(tabs, true);
   }
