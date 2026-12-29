@@ -12,6 +12,7 @@
 
 ### Added
 
+- Add project settings for VS Code and Zed to fix `rust-analyzer` being slow and Rustlings being blocked while `rust-analyzer` is running
 - Show the file link of the current exercise when running `rustlings hint` and `rustlings reset`
 
 ### Fixed
