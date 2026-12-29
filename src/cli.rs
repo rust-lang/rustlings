@@ -8,7 +8,7 @@ use crate::dev::DevCommand;
 pub struct Args {
     #[command(subcommand)]
     pub command: Option<Command>,
-    /// Disable automatic opening and closing of exercise files in VS Code or Zellij.
+    /// Disable automatic opening and closing of exercise files in VS Code, Zed or Zellij.
     /// Ignores `--edit-cmd`
     #[arg(long)]
     pub no_editor: bool,
@@ -17,7 +17,6 @@ pub struct Args {
     /// It should communicate with an editor in a different process.
     /// `EDIT_CMD` can contain arguments like `--edit-cmd "PROGRAM -x --arg1"`.
     /// The current exercise's path is added by Rustlings as the last argument.
-    /// `--edit-cmd` is ignored in VS Code.
     ///
     /// Example: `--edit-cmd "code"` (default behavior if running in a VS Code terminal)
     #[arg(long)]

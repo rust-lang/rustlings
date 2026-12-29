@@ -2,13 +2,16 @@
 
 ## Unreleased
 
-### Added
+### Editor Support
 
-- Automatically open the current file if Rustlings is running in a VS Code terminal
-- Automatically open the current file with `$EDITOR` in a new pane if Rustlings is running in [Zellij](https://zellij.dev)
-- VS Code extension in the initialized directory that closes the tab of the previous exercise [@AndreiDurlea](https://github.com/AndreiDurlea)
+- Automatically open the current exercise file if Rustlings is running in a VS Code or [Zed](https://zed.dev) terminal
+- Automatically open the current exercise file with `$EDITOR` in a new pane if Rustlings is running in [Zellij](https://zellij.dev). The pane is closed after moving to the next exercise.
+- Automatically close the tab of the previous exercise in VS Code using an extension in the initialized directory [@AndreiDurlea](https://github.com/AndreiDurlea)
 - New argument `--no-editor` to disable automatic opening and closing of exercise files in VS Code or Zellij
 - New argument `--edit-cmd` to communicate with an editor running in a different process to open the current exercise
+
+### Added
+
 - Show the file link of the current exercise when running `rustlings hint` and `rustlings reset`
 
 ### Fixed
