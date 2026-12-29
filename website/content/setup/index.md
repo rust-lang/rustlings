@@ -62,8 +62,12 @@ rustlings
 
 ### Editor
 
-Our general recommendation is [VS Code](https://code.visualstudio.com/) with the [rust-analyzer plugin](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer).
-But any editor that supports [rust-analyzer](https://rust-analyzer.github.io/) should be enough for working on the exercises.
+We mainly recommend two editors for working on Rustlings:
+
+- [VS Code](https://code.visualstudio.com/) with the [rust-analyzer extension](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+- [Zed](https://zed.dev) (no extension required)
+
+However, any editor that supports [rust-analyzer](https://rust-analyzer.github.io/) should be enough.
 
 ### Terminal
 
