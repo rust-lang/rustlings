@@ -570,6 +570,7 @@ mod tests {
                 input_files: Vec::new(),
                 skip_check_unsolved: false,
             },
+            ind: None,
             embedded_input_files: &[],
             file_name: "0.rs".to_owned(),
             path: "exercises/0.rs",

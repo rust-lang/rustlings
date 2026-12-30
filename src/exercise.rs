@@ -74,6 +74,7 @@ fn run_bin(
 /// See `info_file::ExerciseInfo`
 pub struct Exercise {
     pub info: ExerciseInfo<'static>,
+    pub ind: Option<usize>,
     pub embedded_input_files: &'static [InputFile],
     pub file_name: String,
     /// Path of the exercise file starting with the `exercises/` directory.
@@ -118,6 +119,19 @@ impl Exercise {
                 for InputFile { name, content } in self.embedded_input_files {
                     di.file(name, content)?;
                 }
+
+                if let Some(exercise_ind) = self.ind {
+                    di.with_push(&self.file_name, |di| {
+                        if !di.as_ref().exists() {
+                            // The exercise file doesn't exist.
+                            // It was either deleted or the user has updated the Rustlings CLI to
+                            // a new version with new exercises. Write the exercise file to disk.
+                            EMBEDDED_FILES.write_exercise_to_disk(exercise_ind, &self.file_name)?;
+                        }
+                        Ok(())
+                    })?;
+                }
+
                 Ok(())
             })?;
         }
@@ -237,6 +251,7 @@ pub fn exercises(
             };
 
             Exercise {
+                ind: official_exercises.then_some(exercise_ind),
                 embedded_input_files,
                 file_name: exercise_info.file_name(),
                 // LEAKING: For `Editor::open`. The app state is used until the end of the program.
