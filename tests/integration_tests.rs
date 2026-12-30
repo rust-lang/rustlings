@@ -130,6 +130,22 @@ fn hint() {
 }
 
 #[test]
+fn hint_with_custom_book_base_url() {
+    Cmd::default()
+        .current_dir("tests/test_exercises")
+        .args(&[
+            "hint",
+            "compilation_success",
+            "--base-url",
+            "https://example.org/ko/",
+        ])
+        .output(PartialStdout(
+            "https://example.org/ko/ch01.html#start\nhttps://doc.rust-lang.org/std/",
+        ))
+        .success();
+}
+
+#[test]
 fn init() {
     let test_dir = tempfile::TempDir::new().unwrap();
     let test_dir = test_dir.path().to_str().unwrap();

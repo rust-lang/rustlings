@@ -54,10 +54,19 @@ fn main() -> Result<ExitCode> {
         return Ok(ExitCode::FAILURE);
     }
 
-    let info_file = InfoFile::parse()?;
+    let mut info_file = InfoFile::parse()?;
 
     if info_file.format_version > CURRENT_FORMAT_VERSION {
         bail!(FORMAT_VERSION_HIGHER_ERR);
+    }
+
+    if let Some(base_url) = args.base_url {
+        let book_prefix = format!("{}/", base_url.trim_end_matches('/'));
+        for exercise in &mut info_file.exercises {
+            exercise.hint = exercise
+                .hint
+                .replace("https://doc.rust-lang.org/book/", &book_prefix);
+        }
     }
 
     let term_program = TermProgram::from_env();

@@ -3,7 +3,9 @@ format_version = 1
 [[exercises]]
 name = "compilation_success"
 test = false
-hint = ""
+hint = """
+https://doc.rust-lang.org/book/ch01.html#start
+https://doc.rust-lang.org/std/"""
 
 [[exercises]]
 name = "compilation_failure"

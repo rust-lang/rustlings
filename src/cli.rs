@@ -21,6 +21,9 @@ pub struct Args {
     /// Example: `--edit-cmd "code"` (default behavior if running in a VS Code terminal)
     #[arg(long)]
     pub edit_cmd: Option<String>,
+    /// Base URL of the Rust Book translation to use for links in exercise hints
+    #[arg(long, global = true)]
+    pub base_url: Option<String>,
     /// Manually run the current exercise using `r` in the watch mode.
     /// Only use this if Rustlings fails to detect exercise file changes
     #[arg(long)]
