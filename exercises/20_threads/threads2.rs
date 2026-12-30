@@ -8,12 +8,12 @@ struct JobStatus {
     jobs_done: u32,
 }
 
-fn main() {
+fn run_jobs(job_count: u32) -> u32 {
     // TODO: `Arc` isn't enough if you want a **mutable** shared state.
     let status = Arc::new(JobStatus { jobs_done: 0 });
 
     let mut handles = Vec::new();
-    for _ in 0..10 {
+    for _ in 0..job_count {
         let status_shared = Arc::clone(&status);
         let handle = thread::spawn(move || {
             thread::sleep(Duration::from_millis(250));
@@ -29,6 +29,22 @@ fn main() {
         handle.join().unwrap();
     }
 
-    // TODO: Print the value of `JobStatus.jobs_done`.
-    println!("Jobs done: {}", todo!());
+    // TODO: Return the value of `JobStatus.jobs_done`.
+    todo!()
+}
+
+fn main() {
+    println!("Jobs done: {}", run_jobs(10));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_completed_jobs() {
+        for job_count in [1, 10] {
+            assert_eq!(run_jobs(job_count), job_count);
+        }
+    }
 }
