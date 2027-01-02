@@ -34,7 +34,7 @@ impl DevCommand {
                     bail!("Disabled in the debug build");
                 }
 
-                new::new(&path, no_git).context(INIT_ERR)
+                new::new(path, no_git).context(INIT_ERR)
             }
             Self::Check { require_solutions } => check::check(require_solutions),
             Self::Update => update::update(),

@@ -1,13 +1,18 @@
-use anyhow::{Context, Result};
+use anyhow::Result;
 use crossterm::{
     QueueableCommand,
     style::{Attribute, Color, ResetColor, SetAttribute, SetForegroundColor},
 };
-use std::io::{self, StdoutLock, Write};
+use std::{
+    io::{self, StdoutLock, Write},
+    path::MAIN_SEPARATOR_STR,
+};
 
 use crate::{
     cmd::CmdRunner,
-    embedded::InputFile,
+    dir_initializer::DirInitializer,
+    embedded::{EMBEDDED_FILES, InputFile},
+    info_file::ExerciseInfo,
     term::{self, CountedWrite, file_path, terminal_file_link, write_ansi},
 };
 
@@ -68,15 +73,13 @@ fn run_bin(
 
 /// See `info_file::ExerciseInfo`
 pub struct Exercise {
-    pub name: &'static str,
-    pub dir: Option<&'static str>,
+    pub info: ExerciseInfo<'static>,
+    pub ind: Option<usize>,
     pub embedded_input_files: &'static [InputFile],
+    pub file_name: String,
     /// Path of the exercise file starting with the `exercises/` directory.
     pub path: &'static str,
     pub canonical_path: Option<String>,
-    pub test: bool,
-    pub strict_clippy: bool,
-    pub hint: String,
     pub done: bool,
 }
 
@@ -94,14 +97,6 @@ impl Exercise {
             }
         })
     }
-}
-
-pub trait RunnableExercise {
-    fn name(&self) -> &str;
-    fn dir(&self) -> Option<&str>;
-    fn strict_clippy(&self) -> bool;
-    fn test(&self) -> bool;
-    fn embedded_input_files(&self) -> &[InputFile];
 
     // Compile, check and run the exercise or its solution (depending on `bin_name´).
     // The output is written to the `output` buffer after clearing it.
@@ -115,17 +110,30 @@ pub trait RunnableExercise {
             output.clear();
         }
 
-        // Input files are already written to disk during `rustlings init`.
-        // We repeat it here to ensure an exercise doesn't fail because the
-        // input files were deleted or modified in the meantime. Note that
-        // `self.embedded_input_files()` is empty for community exercises.
-        for input_file in self.embedded_input_files() {
-            let name = input_file.name;
-            let path = match self.dir() {
-                Some(dir) => format!("exercises/{dir}/{name}"),
-                None => format!("exercises/{name}"),
-            };
-            std::fs::write(path, input_file.content).context("failed to write input file")?;
+        let mut di = DirInitializer::build("exercises")?;
+        if let Some(dir) = self.info.dir {
+            di.dir(dir, |di| {
+                // Input files are already written to disk during `rustlings init`.
+                // We repeat it here to ensure an exercise doesn't fail because the
+                // input files were deleted or modified in the meantime.
+                for InputFile { name, content } in self.embedded_input_files {
+                    di.file(name, content)?;
+                }
+
+                if let Some(exercise_ind) = self.ind {
+                    di.with_push(&self.file_name, |di| {
+                        if !di.as_ref().exists() {
+                            // The exercise file doesn't exist.
+                            // It was either deleted or the user has updated the Rustlings CLI to
+                            // a new version with new exercises. Write the exercise file to disk.
+                            EMBEDDED_FILES.write_exercise_to_disk(exercise_ind, &self.file_name)?;
+                        }
+                        Ok(())
+                    })?;
+                }
+
+                Ok(())
+            })?;
         }
 
         let build_success = cmd_runner
@@ -141,14 +149,14 @@ pub trait RunnableExercise {
         }
 
         let cwd_buf;
-        let cwd = if let Some(dir) = self.dir() {
+        let cwd = if let Some(dir) = self.info.dir {
             cwd_buf = format!("exercises/{dir}");
             cwd_buf.as_str()
         } else {
             "exercises"
         };
 
-        if self.test() {
+        if self.info.test {
             let output_is_some = output.is_some();
             let mut test_cmd = cmd_runner.cargo("test", bin_name, output.as_deref_mut());
             if output_is_some {
@@ -169,7 +177,7 @@ pub trait RunnableExercise {
         let mut clippy_cmd = cmd_runner.cargo("clippy", bin_name, output.as_deref_mut());
 
         // `--profile test` is required to also check code with `#[cfg(test)]`.
-        if FORCE_STRICT_CLIPPY || self.strict_clippy() {
+        if FORCE_STRICT_CLIPPY || self.info.strict_clippy {
             clippy_cmd.args(["--profile", "test", "--", "-D", "warnings"]);
         } else {
             clippy_cmd.args(["--profile", "test"]);
@@ -183,65 +191,76 @@ pub trait RunnableExercise {
 
     /// Compile, check and run the exercise.
     /// The output is written to the `output` buffer after clearing it.
-    fn run_exercise(&self, output: Option<&mut Vec<u8>>, cmd_runner: &CmdRunner) -> Result<bool> {
-        self.run::<false>(self.name(), output, cmd_runner)
+    pub fn run_exercise(
+        &self,
+        output: Option<&mut Vec<u8>>,
+        cmd_runner: &CmdRunner,
+    ) -> Result<bool> {
+        self.run::<false>(self.info.name, output, cmd_runner)
     }
 
     /// Compile, check and run the exercise's solution.
     /// The output is written to the `output` buffer after clearing it.
-    fn run_solution(&self, output: Option<&mut Vec<u8>>, cmd_runner: &CmdRunner) -> Result<bool> {
-        let name = self.name();
-        let mut bin_name = String::with_capacity(name.len() + 4);
-        bin_name.push_str(name);
+    pub fn run_solution(
+        &self,
+        output: Option<&mut Vec<u8>>,
+        cmd_runner: &CmdRunner,
+    ) -> Result<bool> {
+        let mut bin_name = String::with_capacity(self.info.name.len() + 4);
+        bin_name.push_str(self.info.name);
         bin_name.push_str("_sol");
 
         self.run::<true>(&bin_name, output, cmd_runner)
     }
-
-    fn sol_path(&self) -> String {
-        let name = self.name();
-
-        let mut path = if let Some(dir) = self.dir() {
-            // 14 = 10 + 1 + 3
-            // solutions/ + / + .rs
-            let mut path = String::with_capacity(14 + dir.len() + name.len());
-            path.push_str("solutions/");
-            path.push_str(dir);
-            path.push('/');
-            path
-        } else {
-            // 13 = 10 + 3
-            // solutions/ + .rs
-            let mut path = String::with_capacity(13 + name.len());
-            path.push_str("solutions/");
-            path
-        };
-
-        path.push_str(name);
-        path.push_str(".rs");
-
-        path
-    }
 }
 
-impl RunnableExercise for Exercise {
-    fn name(&self) -> &str {
-        self.name
-    }
+pub fn exercises(
+    exercise_infos: Vec<ExerciseInfo<'static>>,
+    dir_canonical_path: Option<String>,
+    official_exercises: bool,
+) -> Vec<Exercise> {
+    exercise_infos
+        .into_iter()
+        .enumerate()
+        .map(|(exercise_ind, exercise_info)| {
+            let canonical_path = dir_canonical_path.as_deref().map(|dir_canonical_path| {
+                let mut canonical_path;
+                if let Some(dir) = exercise_info.dir {
+                    canonical_path = String::with_capacity(
+                        2 + dir_canonical_path.len() + dir.len() + exercise_info.name.len(),
+                    );
+                    canonical_path.push_str(dir_canonical_path);
+                    canonical_path.push_str(MAIN_SEPARATOR_STR);
+                    canonical_path.push_str(dir);
+                } else {
+                    canonical_path = String::with_capacity(
+                        1 + dir_canonical_path.len() + exercise_info.name.len(),
+                    );
+                    canonical_path.push_str(dir_canonical_path);
+                }
 
-    fn dir(&self) -> Option<&str> {
-        self.dir
-    }
+                canonical_path.push_str(MAIN_SEPARATOR_STR);
+                canonical_path.push_str(exercise_info.name);
+                canonical_path.push_str(".rs");
+                canonical_path
+            });
+            let embedded_input_files = if official_exercises {
+                EMBEDDED_FILES.exercise_files[exercise_ind].input_files
+            } else {
+                &[]
+            };
 
-    fn strict_clippy(&self) -> bool {
-        self.strict_clippy
-    }
-
-    fn test(&self) -> bool {
-        self.test
-    }
-
-    fn embedded_input_files(&self) -> &[InputFile] {
-        self.embedded_input_files
-    }
+            Exercise {
+                ind: official_exercises.then_some(exercise_ind),
+                embedded_input_files,
+                file_name: exercise_info.file_name(),
+                // LEAKING: For `Editor::open`. The app state is used until the end of the program.
+                path: exercise_info.exercise_path().leak(),
+                info: exercise_info,
+                canonical_path,
+                // Updated later when creating `AppState`.
+                done: false,
+            }
+        })
+        .collect::<Vec<_>>()
 }

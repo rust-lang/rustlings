@@ -25,7 +25,7 @@ fn update_cargo_toml(
 }
 
 pub fn update() -> Result<()> {
-    let info_file = InfoFile::parse()?;
+    let (info_file, _) = InfoFile::parse()?;
 
     if cfg!(debug_assertions) {
         // A hack to make `cargo dev update` work when developing Rustlings.

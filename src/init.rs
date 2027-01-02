@@ -4,17 +4,37 @@ use crossterm::{
     style::{Attribute, Color, ResetColor, SetAttribute, SetForegroundColor},
 };
 use std::{
-    env::{current_dir, set_current_dir},
-    fs::{self, create_dir},
+    fs,
     io::{self, Write},
     path::Path,
     process::{Command, Stdio},
 };
 
 use crate::{
-    cargo_toml::updated_cargo_toml, embedded::EMBEDDED_FILES, exercise::RunnableExercise,
+    cargo_toml::updated_cargo_toml, dir_initializer::DirInitializer, embedded::EMBEDDED_FILES,
     info_file::InfoFile, term::press_enter_prompt,
 };
+
+pub fn shared_init(di: &mut DirInitializer) -> Result<()> {
+    di.file("rust-analyzer.toml", RUST_ANALYZER_TOML)?;
+    di.dir(".vscode", |di| {
+        di.file("settings.json", VS_CODE_SETTINGS_JSON)?;
+        di.file("extensions.json", VS_CODE_EXTENSIONS_JSON)?;
+        di.dir("extensions", |di| {
+            di.dir("rustlings", |di| {
+                di.file(
+                    "package.json",
+                    include_bytes!("../vscode-extension/package.json"),
+                )?;
+                di.file(
+                    "extension.js",
+                    include_bytes!("../vscode-extension/extension.js"),
+                )
+            })
+        })
+    })?;
+    di.dir(".zed", |di| di.file("settings.json", ZED_SETTINGS_JSON))
+}
 
 pub fn init() -> Result<()> {
     let rustlings_dir = Path::new("rustlings");
@@ -109,33 +129,24 @@ pub fn init() -> Result<()> {
         press_enter_prompt(&mut stdout)?;
     }
 
-    create_dir(rustlings_dir).context("Failed to create the `rustlings/` directory")?;
-    set_current_dir(rustlings_dir)
-        .context("Failed to change the current directory to `rustlings/`")?;
+    let info_file = InfoFile::parse_official()?;
+    let mut di = DirInitializer::build(rustlings_dir)?;
+    EMBEDDED_FILES.init_exercises_dir(&info_file.exercises, &mut di)?;
 
-    let info_file = InfoFile::parse()?;
-    EMBEDDED_FILES
-        .init_exercises_dir(&info_file.exercises)
-        .context("Failed to initialize the `rustlings/exercises` directory")?;
+    di.dir("solutions", |di| {
+        di.file("README.md", include_bytes!("../solutions/README.md"))?;
+        for dir in EMBEDDED_FILES.exercise_dirs {
+            di.dir(dir.name, |_| Ok(()))?;
+        }
 
-    create_dir("solutions").context("Failed to create the `solutions/` directory")?;
-    fs::write(
-        "solutions/README.md",
-        include_bytes!("../solutions/README.md"),
-    )
-    .context("Failed to create the file rustlings/solutions/README.md")?;
-    for dir in EMBEDDED_FILES.exercise_dirs {
-        let mut dir_path = String::with_capacity(10 + dir.name.len());
-        dir_path.push_str("solutions/");
-        dir_path.push_str(dir.name);
-        create_dir(&dir_path)
-            .with_context(|| format!("Failed to create the directory {dir_path}"))?;
-    }
-    for exercise_info in &info_file.exercises {
-        let solution_path = exercise_info.sol_path();
-        fs::write(&solution_path, INIT_SOLUTION_FILE)
-            .with_context(|| format!("Failed to create the file {solution_path}"))?;
-    }
+        for exercise_info in &info_file.exercises {
+            di.with_push(
+                exercise_info.dir.context("Official exercise not nested")?,
+                |di| di.file(&exercise_info.file_name(), INIT_SOLUTION_FILE),
+            )?;
+        }
+        Ok(())
+    })?;
 
     let current_cargo_toml = include_str!("../dev-Cargo.toml");
     // Skip the first line (comment).
@@ -149,45 +160,30 @@ pub fn init() -> Result<()> {
         .context("The embedded `Cargo.toml` contains only one line")?;
     let updated_cargo_toml = updated_cargo_toml(&info_file.exercises, current_cargo_toml, b"")
         .context("Failed to generate `Cargo.toml`")?;
-    fs::write("Cargo.toml", updated_cargo_toml)
-        .context("Failed to create the file `rustlings/Cargo.toml`")?;
+    di.file("Cargo.toml", updated_cargo_toml)?;
 
-    fs::write("rust-analyzer.toml", RUST_ANALYZER_TOML)
-        .context("Failed to create the file `rustlings/rust-analyzer.toml`")?;
+    di.file(".gitignore", GITIGNORE)?;
+    di.file("README.md", README)?;
+    shared_init(&mut di)?;
 
-    fs::write(".gitignore", GITIGNORE)
-        .context("Failed to create the file `rustlings/.gitignore`")?;
-
-    fs::write("README.md", README).context("Failed to create the file `rustlings/README.md`")?;
-
-    create_dir(".vscode").context("Failed to create the directory `rustlings/.vscode`")?;
-    fs::write(".vscode/extensions.json", VS_CODE_EXTENSIONS_JSON)
-        .context("Failed to create the file `rustlings/.vscode/extensions.json`")?;
-
-    fs::create_dir_all(".vscode/extensions/rustlings")
-        .context("Failed to create the directory `rustlings/.vscode/extensions/rustlings`")?;
-    fs::write(
-        ".vscode/extensions/rustlings/package.json",
-        include_bytes!("../vscode-extension/package.json"),
-    )
-    .context("Failed to create the file `rustlings/.vscode/extensions/rustlings/package.json`")?;
-    fs::write(
-        ".vscode/extensions/rustlings/extension.js",
-        include_bytes!("../vscode-extension/extension.js"),
-    )
-    .context("Failed to create the file `rustlings/.vscode/extensions/rustlings/extension.js`")?;
-
-    if init_git && let Ok(dir) = current_dir() {
-        let mut dir = dir.as_path();
+    if init_git {
+        let mut dir = di.canonicalize()?;
+        dir.pop();
 
         loop {
-            if dir.join(".git").exists() || dir.join(".jj").exists() {
+            dir.push(".git");
+            if dir.exists() {
                 break;
             }
+            dir.pop();
 
-            if let Some(parent) = dir.parent() {
-                dir = parent;
-            } else {
+            dir.push(".jj");
+            if dir.exists() {
+                break;
+            }
+            dir.pop();
+
+            if !dir.pop() {
                 // Ignore any Git error because Git initialization is not required.
                 let _ = Command::new("git")
                     .arg("init")
@@ -218,9 +214,38 @@ const INIT_SOLUTION_FILE: &[u8] = b"fn main() {
 }
 ";
 
-pub const RUST_ANALYZER_TOML: &[u8] = br#"check.command = "clippy"
-check.extraArgs = ["--profile", "test"]
-cargo.targetDir = true
+pub const RUST_ANALYZER_TOML: &[u8] = br#"cargo.targetDir = true
+cargo.allTargets = false
+check.command = "clippy"
+check.allTargets = false
+"#;
+
+const VS_CODE_SETTINGS_JSON: &[u8] = br#"{
+  "chat.disableAIFeatures": true,
+  "rust-analyzer.cargo.targetDir": true,
+  "rust-analyzer.cargo.allTargets": false,
+  "rust-analyzer.check.command": "clippy",
+  "rust-analyzer.check.allTargets": false
+}
+"#;
+
+const ZED_SETTINGS_JSON: &[u8] = br#"{
+  "disable_ai": true,
+  "lsp": {
+    "rust-analyzer": {
+      "initialization_options": {
+        "cargo": {
+          "targetDir": true,
+          "allTargets": false
+        },
+        "check": {
+          "command": "clippy",
+          "allTargets": false
+        }
+      }
+    }
+  }
+}
 "#;
 
 const GITIGNORE: &[u8] = b"Cargo.lock

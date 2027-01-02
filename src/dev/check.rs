@@ -1,6 +1,5 @@
 use anyhow::{Context, Error, Result, anyhow, bail};
 use std::{
-    cmp::Ordering,
     collections::HashSet,
     fs::{self, OpenOptions, read_dir},
     io::{self, Read, Write},
@@ -13,7 +12,7 @@ use crate::{
     CURRENT_FORMAT_VERSION,
     cargo_toml::{BINS_BUFFER_CAPACITY, append_bins, bins_start_end_ind},
     cmd::{CmdRunner, LONG_TIMEOUT},
-    exercise::{OUTPUT_CAPACITY, RunnableExercise},
+    exercise::{Exercise, OUTPUT_CAPACITY, exercises},
     info_file::{ExerciseInfo, InfoFile},
     term::ProgressCounter,
 };
@@ -57,13 +56,13 @@ fn check_cargo_toml(
 }
 
 // Check the info of all exercises and return their paths in a set.
-fn check_info_file_exercises(info_file: &InfoFile) -> Result<HashSet<PathBuf>> {
-    let mut names = HashSet::with_capacity(info_file.exercises.len());
-    let mut paths = HashSet::with_capacity(info_file.exercises.len());
+fn check_info_file_exercises(exercises: &[Exercise]) -> Result<HashSet<PathBuf>> {
+    let mut names = HashSet::with_capacity(exercises.len());
+    let mut paths = HashSet::with_capacity(exercises.len());
 
     let mut file_buf = String::with_capacity(1 << 14);
-    for exercise_info in &info_file.exercises {
-        let name = exercise_info.name;
+    for exercise in exercises {
+        let name = exercise.info.name;
         if name.is_empty() {
             bail!("Found an empty exercise name in `info.toml`");
         }
@@ -76,7 +75,7 @@ fn check_info_file_exercises(info_file: &InfoFile) -> Result<HashSet<PathBuf>> {
             bail!("Char `{c}` in the exercise name `{name}` is not allowed");
         }
 
-        if let Some(dir) = exercise_info.dir {
+        if let Some(dir) = exercise.info.dir {
             if dir.is_empty() {
                 bail!("The exercise `{name}` has an empty dir name in `info.toml`");
             }
@@ -85,7 +84,7 @@ fn check_info_file_exercises(info_file: &InfoFile) -> Result<HashSet<PathBuf>> {
             }
         }
 
-        if exercise_info.hint.trim_ascii().is_empty() {
+        if exercise.info.hint.trim_ascii().is_empty() {
             bail!(
                 "The exercise `{name}` has an empty hint. Please provide a hint or at least tell the user why a hint isn't needed for this exercise"
             );
@@ -95,7 +94,7 @@ fn check_info_file_exercises(info_file: &InfoFile) -> Result<HashSet<PathBuf>> {
             bail!("The exercise name `{name}` is duplicated. Exercise names must all be unique");
         }
 
-        let path = exercise_info.path();
+        let path = exercise.info.exercise_path();
 
         OpenOptions::new()
             .read(true)
@@ -119,7 +118,7 @@ fn check_info_file_exercises(info_file: &InfoFile) -> Result<HashSet<PathBuf>> {
         }
 
         let contains_tests = file_buf.contains("#[test]");
-        if exercise_info.test {
+        if exercise.info.test {
             if !contains_tests {
                 bail!(
                     "The file `{path}` doesn't contain any tests. If you don't want to add tests to this exercise, set `test = false` for this exercise in the `info.toml` file"
@@ -136,7 +135,7 @@ fn check_info_file_exercises(info_file: &InfoFile) -> Result<HashSet<PathBuf>> {
         let path = PathBuf::from(path);
         let parent = path.parent().unwrap();
 
-        for input_file in &exercise_info.input_files {
+        for input_file in &exercise.info.input_files {
             paths.insert(parent.join(input_file));
         }
 
@@ -204,24 +203,23 @@ fn check_unexpected_files(dir: &str, allowed_files: &HashSet<PathBuf>) -> Result
 }
 
 fn check_exercises_unsolved(
-    info_file: &'static InfoFile,
+    exercises: &'static [Exercise],
     cmd_runner: &'static CmdRunner,
 ) -> Result<()> {
     let mut stdout = io::stdout().lock();
     stdout.write_all(b"Running all exercises to check that they aren't already solved...\n")?;
 
-    let handles = info_file
-        .exercises
+    let handles = exercises
         .iter()
-        .filter_map(|exercise_info| {
-            if exercise_info.skip_check_unsolved {
+        .filter_map(|exercise| {
+            if exercise.info.skip_check_unsolved {
                 return None;
             }
 
             Some(
                 thread::Builder::new()
-                    .spawn(|| exercise_info.run_exercise(None, cmd_runner))
-                    .map(|handle| (exercise_info.name, handle)),
+                    .spawn(|| exercise.run_exercise(None, cmd_runner))
+                    .map(|handle| (exercise.info.name, handle)),
             )
         })
         .collect::<Result<Vec<_>, _>>()
@@ -251,24 +249,12 @@ fn check_exercises_unsolved(
     Ok(())
 }
 
-fn check_exercises(info_file: &'static InfoFile, cmd_runner: &'static CmdRunner) -> Result<()> {
-    match info_file.format_version.cmp(&CURRENT_FORMAT_VERSION) {
-        Ordering::Less => bail!(
-            "`format_version` < {CURRENT_FORMAT_VERSION} (supported version)\n\
-             Please migrate to the latest format version"
-        ),
-        Ordering::Greater => bail!(
-            "`format_version` > {CURRENT_FORMAT_VERSION} (supported version)\n\
-             Try updating the Rustlings program"
-        ),
-        Ordering::Equal => (),
-    }
-
+fn check_exercises(exercises: &'static [Exercise], cmd_runner: &'static CmdRunner) -> Result<()> {
     let handle = thread::Builder::new()
-        .spawn(move || check_exercises_unsolved(info_file, cmd_runner))
+        .spawn(move || check_exercises_unsolved(exercises, cmd_runner))
         .context("Failed to spawn a thread to check if any exercise is already solved")?;
 
-    let info_file_paths = check_info_file_exercises(info_file)?;
+    let info_file_paths = check_info_file_exercises(exercises)?;
     check_unexpected_files("exercises", &info_file_paths)?;
 
     handle.join().unwrap()
@@ -285,23 +271,22 @@ enum SolutionCheck {
 
 fn check_solutions(
     require_solutions: bool,
-    info_file: &'static InfoFile,
+    exercises: &'static [Exercise],
     cmd_runner: &'static CmdRunner,
 ) -> Result<()> {
     let mut stdout = io::stdout().lock();
     stdout.write_all(b"Running all solutions...\n")?;
 
-    let handles = info_file
-        .exercises
+    let handles = exercises
         .iter()
-        .map(|exercise_info| {
+        .map(|exercise| {
             thread::Builder::new().spawn(move || {
-                let sol_path = exercise_info.sol_path();
+                let sol_path = exercise.info.sol_path();
                 if !Path::new(&sol_path).exists() {
                     if require_solutions {
                         return SolutionCheck::Err(anyhow!(
                             "The solution of the exercise {} is missing",
-                            exercise_info.name,
+                            exercise.info.name,
                         ));
                     }
 
@@ -318,7 +303,7 @@ fn check_solutions(
                 }
 
                 let mut output = Vec::with_capacity(OUTPUT_CAPACITY);
-                match exercise_info.run_solution(Some(&mut output), cmd_runner) {
+                match exercise.run_solution(Some(&mut output), cmd_runner) {
                     Ok(true) => SolutionCheck::Success { sol_path },
                     Ok(false) => SolutionCheck::RunFailure { output },
                     Err(e) => SolutionCheck::Err(e),
@@ -328,7 +313,7 @@ fn check_solutions(
         .collect::<Result<Vec<_>, _>>()
         .context("Failed to spawn a thread to check a solution")?;
 
-    let mut sol_paths = HashSet::with_capacity(info_file.exercises.len());
+    let mut sol_paths = HashSet::with_capacity(exercises.len());
     let mut fmt_cmd = Command::new("rustfmt");
     fmt_cmd
         .arg("--check")
@@ -340,8 +325,8 @@ fn check_solutions(
 
     let mut progress_counter = ProgressCounter::new(&mut stdout, handles.len())?;
 
-    for (exercise_info, handle) in info_file.exercises.iter().zip(handles) {
-        let name = exercise_info.name;
+    for (exercise, handle) in exercises.iter().zip(handles) {
+        let name = exercise.info.name;
         let Ok(check_result) = handle.join() else {
             bail!("Panic while trying to run the solution of the exercise {name}");
         };
@@ -389,7 +374,15 @@ fn check_solutions(
 }
 
 pub fn check(require_solutions: bool) -> Result<()> {
-    let info_file = InfoFile::parse()?;
+    let (info_file, _) = InfoFile::parse()?;
+    let official_exercises = cfg!(debug_assertions);
+
+    if info_file.format_version < CURRENT_FORMAT_VERSION {
+        bail!(
+            "`format_version` < {CURRENT_FORMAT_VERSION} (supported version)\n\
+             Please migrate to the latest format version"
+        );
+    }
 
     if info_file.exercises.len() > MAX_N_EXERCISES {
         bail!("The maximum number of exercises is {MAX_N_EXERCISES}");
@@ -404,10 +397,10 @@ pub fn check(require_solutions: bool) -> Result<()> {
 
     // LEAKING: Used until the end of the program.
     let cmd_runner = Box::leak(Box::new(CmdRunner::build(LONG_TIMEOUT)?));
-    let info_file = Box::leak(Box::new(info_file));
+    let exercises = exercises(info_file.exercises, None, official_exercises).leak();
 
-    check_exercises(info_file, cmd_runner)?;
-    check_solutions(require_solutions, info_file, cmd_runner)?;
+    check_exercises(exercises, cmd_runner)?;
+    check_solutions(require_solutions, exercises, cmd_runner)?;
 
     println!("Everything looks fine!");
 

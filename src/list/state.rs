@@ -62,7 +62,7 @@ impl<'a> ListState<'a> {
             (name_col_title_len, path_col_title_len),
             |(name_col_width, path_col_width), exercise| {
                 (
-                    name_col_width.max(exercise.name.len()),
+                    name_col_width.max(exercise.info.name.len()),
                     path_col_width.max(exercise.path.len()),
                 )
             },
@@ -119,9 +119,10 @@ impl<'a> ListState<'a> {
     fn draw_exercise_name(&self, writer: &mut MaxLenWriter, exercise: &Exercise) -> io::Result<()> {
         if !self.search_query.is_empty()
             && let Some((pre_highlight, highlight, post_highlight)) = exercise
+                .info
                 .name
                 .find(&self.search_query)
-                .and_then(|ind| exercise.name.split_at_checked(ind))
+                .and_then(|ind| exercise.info.name.split_at_checked(ind))
                 .and_then(|(pre_highlight, rest)| {
                     rest.split_at_checked(self.search_query.len())
                         .map(|x| (pre_highlight, x.0, x.1))
@@ -134,7 +135,7 @@ impl<'a> ListState<'a> {
             return writer.write_str(post_highlight);
         }
 
-        writer.write_str(exercise.name)
+        writer.write_str(exercise.info.name)
     }
 
     fn draw_rows(
@@ -182,7 +183,7 @@ impl<'a> ListState<'a> {
 
             self.draw_exercise_name(&mut writer, exercise)?;
 
-            writer.write_ascii(&self.name_col_padding[exercise.name.len()..])?;
+            writer.write_ascii(&self.name_col_padding[exercise.info.name.len()..])?;
 
             exercise.terminal_file_link(&mut writer, self.app_state.emit_file_links())?;
 
@@ -405,7 +406,8 @@ impl<'a> ListState<'a> {
             return;
         }
 
-        let is_search_result = |exercise: &Exercise| exercise.name.contains(&self.search_query);
+        let is_search_result =
+            |exercise: &Exercise| exercise.info.name.contains(&self.search_query);
         let mut iter = self.app_state.exercises().iter();
         let ind = match self.filter {
             Filter::None => iter.position(is_search_result),

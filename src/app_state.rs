@@ -4,7 +4,7 @@ use std::{
     collections::HashSet,
     fs::{File, OpenOptions},
     io::{Read, Seek, StdoutLock, Write},
-    path::{MAIN_SEPARATOR_STR, Path},
+    path::Path,
     process::{Command, Stdio},
     sync::{
         atomic::{AtomicUsize, Ordering::Relaxed},
@@ -18,7 +18,7 @@ use crate::{
     cmd::{CmdRunner, DEFAULT_TIMEOUT},
     editor::{Editor, EditorJoinHandle, TermProgram},
     embedded::EMBEDDED_FILES,
-    exercise::{Exercise, RunnableExercise},
+    exercise::{Exercise, exercises},
     info_file::ExerciseInfo,
     term::{self, CheckProgressVisualizer},
 };
@@ -68,6 +68,7 @@ impl AppState {
         final_message: String,
         editor: Option<Editor>,
         term_program: Option<TermProgram>,
+        official_exercises: bool,
     ) -> Result<(Self, StateFileStatus)> {
         let cmd_runner = CmdRunner::build(DEFAULT_TIMEOUT)?;
         let mut state_file = OpenOptions::new()
@@ -81,53 +82,7 @@ impl AppState {
             })?;
 
         let dir_canonical_path = term::canonicalize("exercises");
-        let official_exercises = !Path::new("info.toml").exists();
-        let mut exercises = exercise_infos
-            .into_iter()
-            .enumerate()
-            .map(|(i, exercise_info)| {
-                let canonical_path = dir_canonical_path.as_deref().map(|dir_canonical_path| {
-                    let mut canonical_path;
-                    if let Some(dir) = exercise_info.dir {
-                        canonical_path = String::with_capacity(
-                            2 + dir_canonical_path.len() + dir.len() + exercise_info.name.len(),
-                        );
-                        canonical_path.push_str(dir_canonical_path);
-                        canonical_path.push_str(MAIN_SEPARATOR_STR);
-                        canonical_path.push_str(dir);
-                    } else {
-                        canonical_path = String::with_capacity(
-                            1 + dir_canonical_path.len() + exercise_info.name.len(),
-                        );
-                        canonical_path.push_str(dir_canonical_path);
-                    }
-
-                    canonical_path.push_str(MAIN_SEPARATOR_STR);
-                    canonical_path.push_str(exercise_info.name);
-                    canonical_path.push_str(".rs");
-                    canonical_path
-                });
-                let embedded_input_files = if official_exercises {
-                    EMBEDDED_FILES.exercise_files[i].input_files
-                } else {
-                    &[]
-                };
-
-                Exercise {
-                    name: exercise_info.name,
-                    dir: exercise_info.dir,
-                    embedded_input_files,
-                    // LEAKING: For `Editor::open`. The app state is used until the end of the program.
-                    path: exercise_info.path().leak(),
-                    canonical_path,
-                    test: exercise_info.test,
-                    strict_clippy: exercise_info.strict_clippy,
-                    hint: exercise_info.hint,
-                    // Updated below.
-                    done: false,
-                }
-            })
-            .collect::<Vec<_>>();
+        let mut exercises = exercises(exercise_infos, dir_canonical_path, official_exercises);
 
         let mut current_exercise_ind = 0;
         let mut n_done = 0;
@@ -158,12 +113,12 @@ impl AppState {
             }
 
             for (ind, exercise) in exercises.iter_mut().enumerate() {
-                if done_exercises.contains(exercise.name.as_bytes()) {
+                if done_exercises.contains(exercise.info.name.as_bytes()) {
                     exercise.done = true;
                     n_done += 1;
                 }
 
-                if exercise.name.as_bytes() == current_exercise_name {
+                if exercise.info.name.as_bytes() == current_exercise_name {
                     current_exercise_ind = ind;
                 }
             }
@@ -231,13 +186,14 @@ impl AppState {
         self.file_buf.truncate(STATE_FILE_HEADER.len());
 
         self.file_buf
-            .extend_from_slice(self.current_exercise().name.as_bytes());
+            .extend_from_slice(self.current_exercise().info.name.as_bytes());
         self.file_buf.push(b'\n');
 
         for exercise in &self.exercises {
             if exercise.done {
                 self.file_buf.push(b'\n');
-                self.file_buf.extend_from_slice(exercise.name.as_bytes());
+                self.file_buf
+                    .extend_from_slice(exercise.info.name.as_bytes());
             }
         }
 
@@ -274,7 +230,7 @@ impl AppState {
         self.current_exercise_ind = self
             .exercises
             .iter()
-            .position(|exercise| exercise.name == name)
+            .position(|exercise| exercise.info.name == name)
             .with_context(|| format!("No exercise found for '{name}'!"))?;
 
         self.write()
@@ -294,7 +250,7 @@ impl AppState {
 
         exercise.done = done;
         if done {
-            EMBEDDED_FILES.write_solution_to_disk(exercise_ind, exercise.name)?;
+            EMBEDDED_FILES.write_solution_to_disk(exercise_ind, &exercise.file_name)?;
             self.n_done += 1;
         } else {
             self.n_done -= 1;
@@ -314,11 +270,9 @@ impl AppState {
 
     // Official exercises: Dump the original file from the binary.
     // Community exercises: Reset the exercise file with `git stash`.
-    fn reset(&self, exercise_ind: usize, path: &str) -> Result<()> {
+    fn reset(&self, exercise_ind: usize, path: &str, file_name: &str) -> Result<()> {
         if self.official_exercises {
-            return EMBEDDED_FILES
-                .write_exercise_to_disk(exercise_ind, path)
-                .with_context(|| format!("Failed to reset the exercise {path}"));
+            return EMBEDDED_FILES.write_exercise_to_disk(exercise_ind, file_name);
         }
 
         let output = Command::new("git")
@@ -344,7 +298,11 @@ impl AppState {
     pub fn reset_current_exercise(&mut self) -> Result<()> {
         self.set_pending(self.current_exercise_ind)?;
         let exercise = self.current_exercise();
-        self.reset(self.current_exercise_ind, exercise.path)
+        self.reset(
+            self.current_exercise_ind,
+            exercise.path,
+            &exercise.file_name,
+        )
     }
 
     // Reset the exercise by index and return its name.
@@ -355,9 +313,9 @@ impl AppState {
 
         self.set_pending(exercise_ind)?;
         let exercise = &self.exercises[exercise_ind];
-        self.reset(exercise_ind, exercise.path)?;
+        self.reset(exercise_ind, exercise.path, &exercise.file_name)?;
 
-        Ok(exercise.name)
+        Ok(exercise.info.name)
     }
 
     // Return the index of the next pending exercise or `None` if all exercises are done.
@@ -388,14 +346,13 @@ impl AppState {
         }
 
         let current_exercise = self.current_exercise();
+        let sol_path = current_exercise.info.sol_path();
 
         if self.official_exercises {
             EMBEDDED_FILES
-                .write_solution_to_disk(self.current_exercise_ind, current_exercise.name)
-                .map(Some)
+                .write_solution_to_disk(self.current_exercise_ind, &current_exercise.file_name)?;
+            Ok(Some(sol_path))
         } else {
-            let sol_path = current_exercise.sol_path();
-
             if Path::new(&sol_path).exists() {
                 return Ok(Some(sol_path));
             }
@@ -447,7 +404,7 @@ impl AppState {
             drop(progress_sender);
 
             while let Ok((exercise_ind, progress)) = progress_receiver.recv() {
-                let name = self.exercises[exercise_ind].name;
+                let name = self.exercises[exercise_ind].info.name;
                 match progress {
                     CheckProgress::Done => progress_visualizer.done(name)?,
                     CheckProgress::Pending => progress_visualizer.pending(name)?,
@@ -477,9 +434,9 @@ impl AppState {
                     let exercise = &self.exercises[exercise_ind];
                     let success = exercise.run_exercise(None, &self.cmd_runner)?;
                     if success {
-                        progress_visualizer.done(exercise.name)?;
+                        progress_visualizer.done(exercise.info.name)?;
                     } else {
-                        progress_visualizer.pending(exercise.name)?;
+                        progress_visualizer.pending(exercise.info.name)?;
                         if first_pending_exercise_ind.is_none() {
                             first_pending_exercise_ind = Some(exercise_ind);
                         }
@@ -604,14 +561,20 @@ mod tests {
 
     fn dummy_exercise() -> Exercise {
         Exercise {
-            name: "0",
-            dir: None,
+            info: ExerciseInfo {
+                name: "0",
+                dir: None,
+                hint: String::new(),
+                test: false,
+                strict_clippy: false,
+                input_files: Vec::new(),
+                skip_check_unsolved: false,
+            },
+            ind: None,
             embedded_input_files: &[],
+            file_name: "0.rs".to_owned(),
             path: "exercises/0.rs",
             canonical_path: None,
-            test: false,
-            strict_clippy: false,
-            hint: String::new(),
             done: false,
         }
     }

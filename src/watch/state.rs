@@ -15,7 +15,7 @@ use std::{
 use crate::{
     app_state::{AppState, ExercisesProgress},
     clear_terminal,
-    exercise::{OUTPUT_CAPACITY, RunnableExercise, solution_link_line},
+    exercise::{OUTPUT_CAPACITY, solution_link_line},
     term::progress_bar,
     watch::{InputPauseGuard, WatchEvent, terminal_event::terminal_event_handler},
 };
@@ -80,7 +80,7 @@ impl<'a> WatchState<'a> {
         writeln!(
             stdout,
             "\nChecking the exercise `{}`. Please wait…",
-            self.app_state.current_exercise().name,
+            self.app_state.current_exercise().info.name,
         )?;
 
         let editor_handle = self.app_state.open_editor()?;
@@ -231,6 +231,7 @@ impl<'a> WatchState<'a> {
             stdout.write_all(
                 self.app_state
                     .current_exercise()
+                    .info
                     .hint
                     .as_bytes()
                     .trim_ascii(),

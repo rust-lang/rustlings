@@ -20,6 +20,7 @@ mod cargo_toml;
 mod cli;
 mod cmd;
 mod dev;
+mod dir_initializer;
 mod editor;
 mod embedded;
 mod exercise;
@@ -54,11 +55,7 @@ fn main() -> Result<ExitCode> {
         return Ok(ExitCode::FAILURE);
     }
 
-    let info_file = InfoFile::parse()?;
-
-    if info_file.format_version > CURRENT_FORMAT_VERSION {
-        bail!(FORMAT_VERSION_HIGHER_ERR);
-    }
+    let (info_file, official_exercises) = InfoFile::parse()?;
 
     let term_program = TermProgram::from_env();
     let editor = if args.no_editor {
@@ -72,6 +69,7 @@ fn main() -> Result<ExitCode> {
         info_file.final_message,
         editor,
         term_program,
+        official_exercises,
     )?;
 
     // Show the welcome message if the state file doesn't exist yet.
@@ -108,7 +106,7 @@ fn main() -> Result<ExitCode> {
                     &*app_state
                         .exercises()
                         .iter()
-                        .map(|exercise| exercise.name.as_bytes())
+                        .map(|exercise| exercise.info.name.as_bytes())
                         .collect::<Vec<_>>()
                         .leak(),
                 )
@@ -172,7 +170,7 @@ fn main() -> Result<ExitCode> {
             current_exercise.terminal_file_link(&mut stdout, app_state.emit_file_links())?;
 
             stdout.write_all(b"\n\nHint:\n")?;
-            stdout.write_all(current_exercise.hint.as_bytes().trim_ascii())?;
+            stdout.write_all(current_exercise.info.hint.as_bytes().trim_ascii())?;
             stdout.write_all(b"\n")?;
         }
         // Handled in an earlier match.
@@ -187,11 +185,6 @@ const OLD_METHOD_ERR: &str =
 The new method doesn't include cloning the Rustlings' repository.
 Please follow the instructions in `README.md`:
 https://github.com/rust-lang/rustlings#getting-started";
-
-const FORMAT_VERSION_HIGHER_ERR: &str =
-    "The format version specified in the `info.toml` file is higher than the last one supported.
-It is possible that you have an outdated version of Rustlings.
-Try to install the latest Rustlings version first.";
 
 const PRE_INIT_MSG: &str = r"
        Welcome to...
